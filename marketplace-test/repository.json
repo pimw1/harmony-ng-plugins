@@ -6,13 +6,13 @@
     {
       "id": "lg-webos",
       "name": "LG webOS TV (pimw1 TEST)",
-      "version": "1.0.3.1",
+      "version": "1.0.4",
       "platform": "v4-time64",
       "author": "pimw1 (personal test build)",
       "description": "TEST BUILD, not an official release: the LG webOS TV plugin with live status (power, volume, input and app).",
-      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/lg-webos-v1.0.3.1-test",
-      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/lg-webos-v1.0.3.1-test/lg-webos-plugin-v4-time64.tar.gz",
-      "sha256": "da632db560f1c68c1b8960af008f69d5b0ec18a2d011d8a322a899d94f71a882",
+      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/lg-webos-v1.0.4-test",
+      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/lg-webos-v1.0.4-test/lg-webos-plugin-v4-time64.tar.gz",
+      "sha256": "a9f360ffa64c03da5d4ba56885fe6b08e9f3e12c784db6afe0002478220d58de",
       "device_definition": {
         "device_type": "lgwebos",
         "display_name": "LG webOS TV",
