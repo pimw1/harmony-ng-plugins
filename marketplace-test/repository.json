@@ -1,18 +1,18 @@
 {
-  "repo_name": "pimw1 LG webOS TEST builds (not official)",
+  "repo_name": "LG webOS TV",
   "repo_version": "1.0.0",
-  "homepage": "https://github.com/pimw1/harmony-ng-plugins/tree/lg-webos-test",
+  "homepage": "https://github.com/pimw1/harmony-ng-plugins",
   "plugins": [
     {
       "id": "lg-webos",
-      "name": "LG webOS TV (pimw1 TEST)",
-      "version": "1.0.4",
+      "name": "LG webOS TV",
+      "version": "1.0.5",
       "platform": "v4-time64",
-      "author": "pimw1 (personal test build)",
-      "description": "TEST BUILD, not an official release: the LG webOS TV plugin with live status (power, volume, input and app).",
-      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/lg-webos-v1.0.4-test",
-      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/lg-webos-v1.0.4-test/lg-webos-plugin-v4-time64.tar.gz",
-      "sha256": "a9f360ffa64c03da5d4ba56885fe6b08e9f3e12c784db6afe0002478220d58de",
+      "author": "Harmony-NG Community",
+      "description": "Control LG webOS TVs (2014 and later) over the local network: remote buttons, volume, channels, apps, inputs, text, and Wake-on-LAN for PowerOn, including live status (power, volume, input and app)",
+      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/lg-webos-v1.0.5",
+      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/lg-webos-v1.0.5/lg-webos-plugin-v4-time64.tar.gz",
+      "sha256": "21669c75491a28ad84412d4d7faa35a8f40e3968a07fa5ee37d383266c0471e7",
       "device_definition": {
         "device_type": "lgwebos",
         "display_name": "LG webOS TV",
