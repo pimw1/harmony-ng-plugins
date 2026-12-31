@@ -6,14 +6,14 @@
     {
       "id": "apple-tv",
       "name": "Apple TV (Companion Link)",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "platform": "v4-time64",
       "min_harmony_version": "4.0.1",
       "author": "Harmony-NG Community",
       "description": "Test version with live power status. Control Apple TV HD and 4K (tvOS 13+) over local network via Companion Link (4-digit PIN pairing, mDNS port discovery, remote holds, apps, power, Wake-on-LAN). Protocol based on pyatv documentation (pyatv.dev/documentation/, MIT).",
-      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/apple-tv-v1.2.0",
-      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/apple-tv-v1.2.0/apple-tv-plugin-v4-time64.tar.gz",
-      "sha256": "cea8571a9ce7941b2235fc39cc8cd963b3059fee11984a8194daa7baa1780f07",
+      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/apple-tv-v1.2.1",
+      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/apple-tv-v1.2.1/apple-tv-plugin-v4-time64.tar.gz",
+      "sha256": "9f661aabff1801096f6432cf5a5c9395c9730892e95036cdb7d62df4ed88bd15",
       "device_definition": {
         "device_type": "appletv",
         "display_name": "Apple TV",
