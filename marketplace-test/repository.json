@@ -1,0 +1,217 @@
+{
+  "repo_name": "Apple TV test version",
+  "repo_version": "1.0.0",
+  "homepage": "https://github.com/pimw1/harmony-ng-plugins",
+  "plugins": [
+    {
+      "id": "apple-tv",
+      "name": "Apple TV (Companion Link)",
+      "version": "1.2.0",
+      "platform": "v4-time64",
+      "min_harmony_version": "4.0.1",
+      "author": "Harmony-NG Community",
+      "description": "Test version with live power status. Control Apple TV HD and 4K (tvOS 13+) over local network via Companion Link (4-digit PIN pairing, mDNS port discovery, remote holds, apps, power, Wake-on-LAN). Protocol based on pyatv documentation (pyatv.dev/documentation/, MIT).",
+      "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/apple-tv-v1.2.0",
+      "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/apple-tv-v1.2.0/apple-tv-plugin-v4-time64.tar.gz",
+      "sha256": "cea8571a9ce7941b2235fc39cc8cd963b3059fee11984a8194daa7baa1780f07",
+      "device_definition": {
+        "device_type": "appletv",
+        "display_name": "Apple TV",
+        "config_fields": [
+          {
+            "key": "host",
+            "label": "Hostname / IP Address",
+            "type": "string",
+            "placeholder": "192.168.1.50"
+          },
+          {
+            "key": "port",
+            "label": "Companion port (leave blank or use 0 for automatic discovery)",
+            "type": "number",
+            "default": 0
+          },
+          {
+            "key": "mac",
+            "label": "MAC Address (optional, for Wake-on-LAN)",
+            "type": "string",
+            "placeholder": "learned while Apple TV is on"
+          }
+        ],
+        "default_commands": [
+          {
+            "name": "PowerOn",
+            "keyCode": "PLUGIN:apple-tv:PowerOn"
+          },
+          {
+            "name": "PowerOff",
+            "keyCode": "PLUGIN:apple-tv:PowerOff"
+          },
+          {
+            "name": "PowerToggle",
+            "keyCode": "PLUGIN:apple-tv:PowerToggle"
+          },
+          {
+            "name": "Connect",
+            "keyCode": "PLUGIN:apple-tv:Connect"
+          },
+          {
+            "name": "Disconnect",
+            "keyCode": "PLUGIN:apple-tv:Disconnect"
+          },
+          {
+            "name": "Home",
+            "keyCode": "PLUGIN:apple-tv:Home"
+          },
+          {
+            "name": "Menu",
+            "keyCode": "PLUGIN:apple-tv:Menu"
+          },
+          {
+            "name": "Back",
+            "keyCode": "PLUGIN:apple-tv:Menu"
+          },
+          {
+            "name": "Select",
+            "keyCode": "PLUGIN:apple-tv:Select"
+          },
+          {
+            "name": "DirectionUp",
+            "keyCode": "PLUGIN:apple-tv:Up"
+          },
+          {
+            "name": "DirectionDown",
+            "keyCode": "PLUGIN:apple-tv:Down"
+          },
+          {
+            "name": "DirectionLeft",
+            "keyCode": "PLUGIN:apple-tv:Left"
+          },
+          {
+            "name": "DirectionRight",
+            "keyCode": "PLUGIN:apple-tv:Right"
+          },
+          {
+            "name": "PlayPause",
+            "keyCode": "PLUGIN:apple-tv:PlayPause"
+          },
+          {
+            "name": "Play",
+            "keyCode": "PLUGIN:apple-tv:Play"
+          },
+          {
+            "name": "Pause",
+            "keyCode": "PLUGIN:apple-tv:Pause"
+          },
+          {
+            "name": "Stop",
+            "keyCode": "PLUGIN:apple-tv:Stop"
+          },
+          {
+            "name": "Next",
+            "keyCode": "PLUGIN:apple-tv:Next"
+          },
+          {
+            "name": "Previous",
+            "keyCode": "PLUGIN:apple-tv:Previous"
+          },
+          {
+            "name": "FastForward",
+            "keyCode": "PLUGIN:apple-tv:FastForward"
+          },
+          {
+            "name": "Rewind",
+            "keyCode": "PLUGIN:apple-tv:Rewind"
+          },
+          {
+            "name": "AppSwitcher",
+            "keyCode": "PLUGIN:apple-tv:AppSwitcher"
+          },
+          {
+            "name": "ControlCenter",
+            "keyCode": "PLUGIN:apple-tv:ControlCenter"
+          },
+          {
+            "name": "SkipForward",
+            "keyCode": "PLUGIN:apple-tv:SkipForward"
+          },
+          {
+            "name": "SkipBackward",
+            "keyCode": "PLUGIN:apple-tv:SkipBackward"
+          },
+          {
+            "name": "NextTrack",
+            "keyCode": "PLUGIN:apple-tv:NextTrack"
+          },
+          {
+            "name": "PreviousTrack",
+            "keyCode": "PLUGIN:apple-tv:PreviousTrack"
+          },
+          {
+            "name": "VolumeUp",
+            "keyCode": "PLUGIN:apple-tv:VolumeUp"
+          },
+          {
+            "name": "VolumeDown",
+            "keyCode": "PLUGIN:apple-tv:VolumeDown"
+          },
+          {
+            "name": "Mute",
+            "keyCode": "PLUGIN:apple-tv:Mute"
+          },
+          {
+            "name": "ChannelUp",
+            "keyCode": "PLUGIN:apple-tv:ChannelUp"
+          },
+          {
+            "name": "ChannelDown",
+            "keyCode": "PLUGIN:apple-tv:ChannelDown"
+          },
+          {
+            "name": "Guide",
+            "keyCode": "PLUGIN:apple-tv:Guide"
+          },
+          {
+            "name": "Siri",
+            "keyCode": "PLUGIN:apple-tv:Siri"
+          },
+          {
+            "name": "Screensaver",
+            "keyCode": "PLUGIN:apple-tv:Screensaver"
+          },
+          {
+            "name": "YouTube",
+            "keyCode": "PLUGIN:apple-tv:app:youtube"
+          },
+          {
+            "name": "Netflix",
+            "keyCode": "PLUGIN:apple-tv:app:netflix"
+          },
+          {
+            "name": "Prime Video",
+            "keyCode": "PLUGIN:apple-tv:app:prime"
+          },
+          {
+            "name": "Disney+",
+            "keyCode": "PLUGIN:apple-tv:app:disney"
+          },
+          {
+            "name": "Plex",
+            "keyCode": "PLUGIN:apple-tv:app:plex"
+          },
+          {
+            "name": "Spotify",
+            "keyCode": "PLUGIN:apple-tv:app:spotify"
+          },
+          {
+            "name": "Apple TV",
+            "keyCode": "PLUGIN:apple-tv:app:appletv"
+          },
+          {
+            "name": "Apple Music",
+            "keyCode": "PLUGIN:apple-tv:app:music"
+          }
+        ]
+      }
+    }
+  ]
+}
