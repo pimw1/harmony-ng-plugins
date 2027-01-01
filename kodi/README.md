@@ -85,17 +85,18 @@ second. During the next 10 s nothing is sent to the box. Then, for 3 s:
 
 | | How it is asked | Result |
 |---|---|---|
-| The box answers | an echo request (ping), or port 9090 takes or refuses a connection | `unknown`: it still runs |
+| The box answers | an echo request (ping), or port 9090 takes or refuses a connection | stays `off` for now: it may be slow. Checked again every 5 s, and `unknown` when it still answers 60 s after Kodi said that it shuts down |
 | The router does not answer, or there is none | an echo request to the Hub's default gateway | `unknown`: the silence says nothing |
 | The box is silent and the router answers | | stays `off` |
 
-Later the plugin keeps trying to connect. When the box takes or refuses one, it is starting: it
-stays `off` for 10 s at most, and is `on` as soon as Kodi was read. When that takes longer it is `unknown`. So for those
-seconds `off` is said of a box that already runs: wait for `on` before a power toggle is sent again. Each shutdown has a number that its echo requests carry, so a late
-answer to an older check does not count.
+Later the plugin keeps trying to connect. When the box takes or refuses a connection, it is starting: it stays `off`
+for 10 s at most, and is `on` as soon as Kodi was read. When that takes longer it is `unknown`. So for those seconds
+`off` is said of a box that already runs: wait for `on` before a power toggle is sent again. Each shutdown has a number
+that its echo requests carry, so a late answer to an older check does not count.
 
 Where the guess can be wrong:
 
+- **Off, but it still runs, for 60 s at most**: the shutdown is slow, or failed.
 - **Off, but it runs**: the shutdown failed and a firewall on the box drops pings and connections without an answer,
   or the box lost its network (cable, Wi-Fi) just then. Also when a network between the router and the box fails.
 - **Unknown, but it is off**: the router does not answer pings, the box took longer than 10 s to go down, or its
@@ -216,5 +217,6 @@ A result counts for that device and build only; it does not move the others out 
 parts: what is reported (`state`), the commands, compared with `devices/kodi.json` (`keys`), who the volume keys work on
 (`sound`), held arrows (`scroll`), screensavers (`saver`, `joins`), a film that loads
 (`loading`), a changed device list (`config`), changes at every point of a read (`races`), quitting and sleep (`leaving`), lost or dead connections
-(`outages`), when it tries to connect (`retry`) and shutdowns (`shutdown`, with 2 s in place of 10 s). `test_kodi.c` checks the
+(`outages`), when it tries to connect (`retry`) and shutdowns (`shutdown`, `slow` and
+`wakes`, with 2 s in place of 10 s). `test_kodi.c` checks the
 times of a real build, the tries on a clock of its own and, where the user may, a real echo request.

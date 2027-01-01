@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """kodi against fake Kodis and a fake Hub (its device list on 127.0.0.1:$KODI_HUB_PORT, 18091, and its
-report socket). PART: state, keys, scroll, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown, wakes (see run_host_tests.sh for the short
+report socket). PART: state, keys, scroll, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown, wakes, slow (see run_host_tests.sh for the short
 times it is built with). Every report of every part is checked: no "power": "off" but in the shutdown part,
 nothing left of a Kodi that is off or unknown.
 Usage: test_fake_kodi.py <bin> <work>"""
@@ -16,7 +16,7 @@ os.chdir(sys.argv[2])
 HUB_PORT = int(os.environ.get('KODI_HUB_PORT', 18091))
 PORT = HUB_PORT + 100
 GRACE, LEAVING = 3.0, 2.0  # -DGRACE_MS, -DLEAVING_MS
-SHUTDOWN, CHECK, BACK = 2.0, 1.0, 1.5  # -DSHUTDOWN_MS, -DCHECK_MS, -DBACK_MS
+SHUTDOWN, CHECK, BACK, SLOW = 2.0, 1.0, 1.5, 6.0  # -DSHUTDOWN_MS, -DCHECK_MS, -DBACK_MS, -DSLOW_MS
 ITEM_FIELDS = {'title', 'artist', 'album', 'showtitle', 'channel'}
 PLAYER_FIELDS = {'speed', 'time', 'totaltime', 'live'}
 
@@ -1846,13 +1846,102 @@ def part_wakes():
     p.stop()
 
 
+def part_slow():
+    """A box that takes longer to go down than the first check waits"""
+    OFF, ON = dict(available=True, power='off'), dict(available=True, power='on')
+    router, box = Echo('127.0.0.9'), Echo('127.0.0.2')
+    k = Kodi(PORT, '127.0.0.2')
+    k.can = True
+    k.play('audio', 'One', at=10)
+    devices[:] = [dev('8', host='127.0.0.2')]
+    p = start()
+    becomes('plays', title='One', **ON)
+    first = SHUTDOWN + CHECK
+
+    def quits():
+        wait_for(lambda: state(**ON), 6)
+        time.sleep(1.2)
+        router.on = box.on = True
+        t = time.time()
+        k.say('System.OnQuit', {'exitcode': 64})
+        check('  off at once', wait_for(lambda: state(**OFF), 2))
+        return t, len(reports) - 1
+
+    def until(t, after):
+        time.sleep(max(0, t + after - time.time()))
+
+    def power(mark):
+        out = []
+        for d in since(mark):
+            if not out or out[-1] != d['power']:
+                out.append(d['power'])
+        print('    reported: ' + ', '.join(out))
+        return out
+
+    def back():
+        k.start()
+        becomes('  back: on', 6, **ON)
+
+    for n, name in enumerate(('its port refuses, then it is silent', 'it answers pings, then it is silent'), 1):
+        print('[*] slow: ' + name)
+        t, mark = quits()
+        if n == 1:
+            k.stop()
+            box.on = False
+        else:
+            k.dark()
+        until(t, SHUTDOWN + 1.8)
+        check('  the first check found it running', p.logged('still on its way down (%d)' % n) and not p.logged('stays off (%d)' % n))
+        if n == 1:
+            k.dark()
+        box.on = False
+        check('  then it is found silent', wait_for(lambda: p.logged('stays off (%d)' % n), SLOW))
+        time.sleep(1.2)
+        check('  off all the time', power(mark) == ['off'] and not p.logged('no longer taken as off (%d)' % n))
+        back()
+
+    for n, name in enumerate(('its port refuses', 'it answers pings'), 3):
+        print('[*] it failed: ' + name)
+        t, mark = quits()
+        if n == 3:
+            k.stop()
+            box.on = False
+        else:
+            k.dark()
+        until(t, SLOW - 0.2)
+        check('  off until the time is over', power(mark) == ['off'])
+        becomes('  then unknown', 2.6, **UNKNOWN)
+        time.sleep(1.5)
+        check('  and stays so', power(mark) == ['off', 'unknown'] and p.logged('no longer taken as off (%d)' % n))
+        back()
+
+    print('[*] Kodi is back while it is checked again')
+    t, mark = quits()
+    k.stop()
+    until(t, first + 0.3)
+    k.start()
+    becomes('  on', 3, **ON)
+    until(t, SLOW + 1.5)
+    check('  straight from off to on, and the old check changes nothing', power(mark) == ['off', 'on'])
+
+    print('[*] slow, and then the network is gone')
+    t, mark = quits()
+    k.stop()
+    until(t, SHUTDOWN + 0.8)
+    k.dark()
+    box.on = router.on = False
+    becomes('  unknown', SLOW, **UNKNOWN)
+    check('  not off for sure', power(mark) == ['off', 'unknown'] and p.logged('the router does not answer either') and not p.logged('stays off (6)'))
+    p.stop()
+
+
 PARTS = {'state': part_state, 'keys': part_keys, 'scroll': part_scroll, 'config': part_config, 'races': part_races, 'leaving': part_leaving, 'sound': part_sound, 'saver': part_saver, 'joins': part_joins, 'loading': part_loading,
-         'outages': part_outages, 'retry': part_retry, 'shutdown': part_shutdown, 'wakes': part_wakes}
+         'outages': part_outages, 'retry': part_retry, 'shutdown': part_shutdown, 'wakes': part_wakes, 'slow': part_slow}
 PARTS[PART]()
 
 print('[*] every report')
 flat = [d for _, r in reports for d in r['states']]
-if PART not in ('shutdown', 'wakes'):
+if PART not in ('shutdown', 'wakes', 'slow'):
     check('%d reports: never "off"' % len(reports), flat and all(d['power'] in ('on', 'unknown') for d in flat))
 check('available is on or off, else unknown', all((d['power'] in ('on', 'off')) == d['available'] for d in flat))
 if PART == 'joins':  # on, and what plays can be unknown
@@ -1862,7 +1951,7 @@ else:
 check('no volume or mute of a Kodi that is not on', not [d for d in flat if d['power'] != 'on' and (d['volume'], d['muted']) != (None, None)])
 check('nothing is left of a Kodi that is not on', not [d for d in flat if d['power'] != 'on' and any(d.get(f) is not None for f in ('title', 'artist', 'album', 'elapsed', 'duration'))])
 gaps = [b[0] - a[0] for a, b in zip(reports, reports[1:]) if a[1]['session'] == b[1]['session']]
-check('not too often (%.2f s)' % min(gaps), min(gaps) > (1.0 if PART in ('shutdown', 'wakes') else 0.25))
+check('not too often (%.2f s)' % min(gaps), min(gaps) > (1.0 if PART in ('shutdown', 'wakes', 'slow') else 0.25))
 if PART not in ('state', 'config'):  # there the last device goes
     check('and often enough (the longest wait %.1f s)' % max(gaps), max(gaps) < 2.6)
 if failures:

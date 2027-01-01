@@ -13,6 +13,7 @@ static uint64_t test_clock(void) { return s_clock; }
 static void test_times(void) {
     assert(SHUTDOWN_MS == 10000);
     assert(BACK_MS == 10000);
+    assert(SLOW_MS == 60000);
     assert(REPORT_SOON_MS > 1000 && REPORT_MS >= REPORT_SOON_MS); /* the Hub refuses two within a second */
     assert(HEARTBEAT_MS < 30000);
     assert(JOB_MS < 5000); /* the Hub's wait for an answer */

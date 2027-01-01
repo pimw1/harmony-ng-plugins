@@ -38,6 +38,12 @@
 #define CHECK_MS 3000         /* that check: the box and the router get this long to answer, */
 #endif
 #define CHECK_PING_MS 700     /* and are asked this often */
+#ifndef RECHECK_MS
+#define RECHECK_MS 5000       /* the box still answers: it may be slow, so check again after this, */
+#endif
+#ifndef SLOW_MS
+#define SLOW_MS 60000         /* until this long after Kodi said it: then the shutdown has failed */
+#endif
 #ifndef SILENT_MS
 #define SILENT_MS 20000       /* nothing heard for this long: ask for a sign of life, */
 #endif
@@ -167,6 +173,8 @@ typedef struct {
     int down, net;                    /* DOWN_*; net: the router answered in this check */
     unsigned gen;                     /* the number of this shutdown: an answer to an older check never fits */
     uint64_t down_at, ping_at;        /* the end of DOWN_WAIT, DOWN_CHECK or DOWN_BACK; the next question */
+    uint64_t down_limit;              /* a box that still answers then is not shutting down */
+    int slow;                         /* it answered in a check of this shutdown */
     struct in_addr down_ip, gw;       /* the box that shuts down, and the router */
     uint64_t guest;                   /* not in the plugin's list: when the last key came, else 0 */
     char why[200], version[24];       /* what went wrong last; Kodi's version */
@@ -468,7 +476,8 @@ static void lost(dev_t_ *d, const char *why) {
 /* ---- Shutdown ----
  * Kodi says that it shuts the system down (exit code 64) before that happens, and nothing tells that it did.
  * When the system can shut down at all (canshutdown), it is reported as off at once. After SHUTDOWN_MS that is
- * checked: when the box still answers, or the router does not (then the silence says nothing), it is unknown.
+ * checked. When the box still answers it can be slow: it is checked again every RECHECK_MS, and is unknown when it
+ * still answers after SLOW_MS. When the router does not answer, the silence says nothing: unknown.
  * Whatever answers at the box's address later makes it unknown too, until Kodi was read again.
  * A guess, not a proof: a firewall that drops everything, or a cable pulled out meanwhile, look like off. */
 
@@ -538,6 +547,8 @@ static void down_begin(dev_t_ *d) {
     d->down = DOWN_WAIT;
     d->gen = ++s_gen;
     d->down_at = now + SHUTDOWN_MS;
+    d->down_limit = now + SLOW_MS;
+    d->slow = 0;
     d->down_ip = d->look.ip;
     s_dirty = 1;
     s_soon = now + REPORT_MS;
@@ -553,6 +564,19 @@ static void down_end(dev_t_ *d, const char *why) {
     printf("[*] " ID ": %s:%d: no longer taken as off (%u): %s\n", d->c.host, d->c.port, d->gen, why);
 }
 
+/* The box answers while it should go down */
+static void down_runs(dev_t_ *d, const char *why) {
+    uint64_t now = plg_mono_ms();
+    if (now >= d->down_limit) {
+        down_end(d, why);
+    } else if (d->down == DOWN_CHECK) {
+        d->down = DOWN_WAIT;
+        d->down_at = now + RECHECK_MS < d->down_limit ? now + RECHECK_MS : d->down_limit;
+        if (!d->slow) printf("[*] " ID ": %s:%d: still on its way down (%u): %s\n", d->c.host, d->c.port, d->gen, why);
+        d->slow = 1;
+    }
+}
+
 static void pings_read(void) {
     struct in_addr from;
     unsigned gen;
@@ -561,7 +585,7 @@ static void pings_read(void) {
         for (int k = 0; r && k < s_ndev; k++) {
             dev_t_ *d = &s_dev[k];
             if (d->down != DOWN_CHECK || d->gen != gen) continue;
-            if (from.s_addr == d->down_ip.s_addr) down_end(d, "the box still answers");
+            if (from.s_addr == d->down_ip.s_addr) down_runs(d, "the box still answers");
             else if (from.s_addr == d->gw.s_addr) d->net = 1;
         }
     }
@@ -644,7 +668,7 @@ static void tcp_done(dev_t_ *d) {
         d->down_at = plg_mono_ms() + BACK_MS;
         printf("[*] " ID ": %s:%d: was off (%u), and %s a connection\n", d->c.host, d->c.port, d->gen, err ? "refuses" : "takes");
     } else if (runs && d->down != DOWN_BACK) {
-        down_end(d, err ? "the box refuses the connection, so it runs" : "the box takes a connection");
+        down_runs(d, err ? "the box refuses the connection, so it runs" : "the box takes a connection");
     }
     if (err) {
         lookup_doubt(&d->look);
