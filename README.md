@@ -41,6 +41,7 @@ This repository contains official reference plugins, curated device templates, p
 | **[Eversolo](eversolo/README.md)** | `eversolo` | Eversolo streamers (DMP-A6, DMP-A8 Gen 2, DMP-A10; other models untested) over the local HTTP API: Wake-on-LAN and power off, play, pause, skip, volume keys, mute, inputs, screen, navigation keys, state for the Hub (playing, volume, mute, input). | `eversolo` | [@guyp2k](https://github.com/guyp2k) |
 | **[MantelMount MM860 (UDP)](mantelmount-udp/README.md)** | `mantelmount-udp` | MantelMount MM860 TV mounts over the local network (UDP port 81): recall Home and saved positions M1-M9, jog, save positions. | `mantelmount` | [@shiftylilbastrd](https://github.com/shiftylilbastrd) |
 | **[Xbox](xbox/README.md)** | `xbox` | Xbox consoles over the local network, without an account: on or off for the Hub, the running app and media keys. Power and the controller buttons stay on infrared. | `xbox` | [@alexdelprete](https://github.com/alexdelprete) |
+| **[Kodi](kodi/README.md)** | `kodi` | Any Kodi (19 to 22 by design) over its own WebSocket: navigation, playback and volume keys, and live state for the Hub: playing, paused or idle, volume, mute, title, artist, position, and off after a shutdown from Kodi. | `kodi` | Harmony-NG Community |
 | **[HDMI-CEC](hdmi-cec/README.md)** | `hdmi-cec` | TVs, receivers and players over the HDMI port of a Raspberry Pi or other Linux system running harmony-ng (not a Hub): power with real power state, inputs by HDMI address, one-step volume with the receiver's real volume, navigation keys. | `hdmicec` | [@dwglazer](https://github.com/dwglazer) |
 | **[Matter bridge](harmony-matter/README.md)** | `harmony-matter` | The Hub's activities in Apple Home and Google Home as Matter on/off devices, and the smart-home keys of a Companion, Elite or Ultimate Home as Matter buttons, with no cloud (uncertified). | `matter-buttons` | [@avias8](https://github.com/avias8) |
 | **[Weather](weather/README.md)** | `weather` | The weather of a town from [Open-Meteo](https://open-meteo.com) (no account), as device state: now, the next 6 hours, the next 5 days. For the Weather app on the touchscreen remotes. | `weather` | [@guyp2k](https://github.com/guyp2k) |
@@ -103,6 +104,7 @@ See [`devices/README.md`](devices/README.md) for template schema specifications,
 ├── lyrion/                      # Player for LMS plugin source, manifest & test against a fake server
 ├── mantelmount-udp/             # MantelMount MM860 UDP plugin, test against a fake mount
 ├── xbox/                        # Xbox state, app and media keys (SmartGlass), self-check and fake console test
+├── kodi/                        # Kodi keys and live state over its WebSocket, self-check and test against fake Kodis
 ├── hdmi-cec/                    # HDMI-CEC plugin (Linux only), test against a fake CEC bus
 ├── wol/                         # Wake-on-LAN plugin
 ├── harmony-matter/              # Matter bridge (Rust), test against a fake Hub
