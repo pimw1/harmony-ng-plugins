@@ -1777,25 +1777,32 @@ def part_wakes():
     becomes('on once it was read', 8, **ON)
     check('and off never came back', power(mark) == ['off', 'unknown', 'on'])
 
-    print('[*] it refuses the connection')
+    def refuses():
+        """The box runs, without Kodi"""
+        for c in k.full:
+            c.close()
+        k.full = []
+        return wait_for(lambda: p.logged('and refuses a connection'), 5), time.time()
+
+    print('[*] it refuses the connection, and Kodi comes soon')
     mark = sleeps(3)
+    ok, t = refuses()
+    time.sleep(0.5)
+    check('still off', ok and power(mark) == ['off'])
+    k.start()
+    becomes('on', 6, **ON)
+    check('straight from off to on', power(mark) == ['off', 'on'])
+
+    print('[*] it refuses the connection, and Kodi does not come')
+    mark = sleeps(4)
     for c in k.full:
         c.close()
     k.full = []
-    becomes('unknown at once', 5, **UNKNOWN)
-    k.slow = 0.12
-    k.start()
-    becomes('on', 6, **ON)
-    check('and never off in between', power(mark) == ['off', 'unknown', 'on'])
-
-    print('[*] the connection ends before it was read')
-    mark = sleeps(4)
-    k.before['JSONRPC.SetConfiguration'] = k.stop
-    k.start()
-    wait_for(lambda: k.srv.conns, 5)
     t = time.time()
-    becomes('unknown, without waiting', 2.5, **UNKNOWN)
-    check('%.1f s' % (time.time() - t), time.time() - t < 1.4)
+    becomes('unknown after a while', 8, **UNKNOWN)
+    check('not at once, and the time does not start again with each refusal: %.1f s' % (time.time() - t), BACK - 0.2 < time.time() - t < BACK + 3.3)
+    time.sleep(2.5)
+    check('and off does not come back', power(mark) == ['off', 'unknown'])
     k.start()
     becomes('on', 6, **ON)
     check('and never off in between', power(mark) == ['off', 'unknown', 'on'])
@@ -1811,8 +1818,20 @@ def part_wakes():
     becomes('on', 10, **ON)
     check('on the same connection, and never off in between', len(k.srv.conns) == 1 and power(mark) == ['off', 'unknown', 'on'])
 
-    print('[*] Kodi goes again before it was read')
+    print('[*] the connection ends before it was read')
     mark = sleeps(6)
+    k.before['JSONRPC.SetConfiguration'] = k.stop
+    k.start()
+    wait_for(lambda: k.srv.conns, 5)
+    time.sleep(0.3)
+    check('still off', power(mark) == ['off'])
+    becomes('then unknown', BACK + 2, **UNKNOWN)
+    k.start()
+    becomes('on', 6, **ON)
+    check('and never off in between', power(mark) == ['off', 'unknown', 'on'])
+
+    print('[*] Kodi goes again before it was read')
+    mark = sleeps(7)
     k.deaf = True
     k.start()
     wait_for(lambda: k.srv.open_conns(), 5)

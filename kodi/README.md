@@ -89,9 +89,9 @@ second. During the next 10 s nothing is sent to the box. Then, for 3 s:
 | The router does not answer, or there is none | an echo request to the Hub's default gateway | `unknown`: the silence says nothing |
 | The box is silent and the router answers | | stays `off` |
 
-Later the plugin keeps trying to connect. When the box takes a connection, it stays `off` while Kodi is read, and is
-then `on`. When that takes more than 3 s, or the connection ends before, it is `unknown`. When the box refuses the
-connection, it runs without Kodi: `unknown` at once, and `on` once Kodi was read. Each shutdown has a number that its echo requests carry, so a late
+Later the plugin keeps trying to connect. When the box takes or refuses one, it is starting: it
+stays `off` for 10 s at most, and is `on` as soon as Kodi was read. When that takes longer it is `unknown`. So for those
+seconds `off` is said of a box that already runs: wait for `on` before a power toggle is sent again. Each shutdown has a number that its echo requests carry, so a late
 answer to an older check does not count.
 
 Where the guess can be wrong:
@@ -175,7 +175,7 @@ ends in `unknown` until Kodi can be read again.
 
 | Device | System | Kodi | Result |
 |---|---|---|---|
-| Ugoos AM6B+ | CoreELEC, P3i build | 21.3 | In part. With a Hub (4.1.3, versions 0.1.0 to 0.1.2): connecting, a restart (unknown), an orderly shutdown (off), on again, the pace of the tries after a refusal, `PowerOn` and a toggle, a film, a screensaver, 7 of the keys, and held arrows in a list, a menu and a film. Without a Hub: connecting, the state of films, no position while a film loads, a restart, an orderly shutdown, and 16 of the 22 commands worked. Volume and mute with a soundbar are unknown, and a screensaver video is idle, as meant. Not tested: a shutdown that fails, sleep (this box offers none), music, live TV |
+| Ugoos AM6B+ | CoreELEC, P3i build | 21.3 | In part. With a Hub (4.1.3, versions 0.1.0 to 0.1.3): connecting, a restart (unknown), an orderly shutdown (off), on again, the pace of the tries after a refusal, `PowerOn` and a toggle, a film, a screensaver, 7 of the keys, and held arrows in a list, a menu and a film. Without a Hub: connecting, the state of films, no position while a film loads, a restart, an orderly shutdown, and 16 of the 22 commands worked. Volume and mute with a soundbar are unknown, and a screensaver video is idle, as meant. Not tested: a shutdown that fails, sleep (this box offers none), music, live TV |
 
 The restart and the shutdown on that box, on 1 January 2027, with the plugin on a computer in the same network:
 
