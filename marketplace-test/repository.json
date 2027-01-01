@@ -10,7 +10,7 @@
       "platform": "v4-time64",
       "min_harmony_version": "4.0.1",
       "author": "Harmony-NG Community",
-      "description": "Test version. Control Apple TV HD and 4K (tvOS 13+) over local network via Companion Link, with live power status: the Hub can show whether the Apple TV is on or off, also when it is switched with its own remote. Includes 4-digit PIN pairing, mDNS port discovery, remote holds, apps, power and Wake-on-LAN. Protocol based on pyatv documentation (pyatv.dev/documentation/, MIT).",
+      "description": "Test version. Control Apple TV HD and 4K (tvOS 13+) over local network via Companion Link, with live power status. Includes 4-digit PIN pairing, mDNS port discovery, remote holds, apps, power and Wake-on-LAN. Protocol based on pyatv documentation (pyatv.dev/documentation/, MIT).",
       "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/apple-tv-v1.2.2",
       "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/apple-tv-v1.2.2/apple-tv-plugin-v4-time64.tar.gz",
       "sha256": "7f2ab0f2b79f471abec47b1313959063c2935e9795b687d52c4e3d27e1b48224",
