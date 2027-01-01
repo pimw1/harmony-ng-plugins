@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """kodi against fake Kodis and a fake Hub (its device list on 127.0.0.1:$KODI_HUB_PORT, 18091, and its
-report socket). PART: state, keys, scroll, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown (see run_host_tests.sh for the short
+report socket). PART: state, keys, scroll, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown, wakes (see run_host_tests.sh for the short
 times it is built with). Every report of every part is checked: no "power": "off" but in the shutdown part,
 nothing left of a Kodi that is off or unknown.
 Usage: test_fake_kodi.py <bin> <work>"""
@@ -16,7 +16,7 @@ os.chdir(sys.argv[2])
 HUB_PORT = int(os.environ.get('KODI_HUB_PORT', 18091))
 PORT = HUB_PORT + 100
 GRACE, LEAVING = 3.0, 2.0  # -DGRACE_MS, -DLEAVING_MS
-SHUTDOWN, CHECK = 2.0, 1.0  # -DSHUTDOWN_MS, -DCHECK_MS
+SHUTDOWN, CHECK, BACK = 2.0, 1.0, 1.5  # -DSHUTDOWN_MS, -DCHECK_MS, -DBACK_MS
 ITEM_FIELDS = {'title', 'artist', 'album', 'showtitle', 'channel'}
 PLAYER_FIELDS = {'speed', 'time', 'totaltime', 'live'}
 
@@ -1722,13 +1722,118 @@ def part_shutdown():
     check('stops when told, in the middle of a check', p.stop() in (0, -15) and sockets > 0)
 
 
+def part_wakes():
+    """After a shutdown that was checked, the box is there again"""
+    OFF, ON = dict(available=True, power='off'), dict(available=True, power='on')
+    router, box = Echo('127.0.0.9'), Echo('127.0.0.2')
+    k = Kodi(PORT, '127.0.0.2')
+    k.can = True
+    k.play('audio', 'One', at=10)
+    devices[:] = [dev('8', host='127.0.0.2')]
+    p = start()
+    becomes('plays', title='One', **ON)
+
+    def sleeps(n):
+        """Off, checked, and kept. Gives the mark"""
+        k.slow, k.deaf = 0, False
+        wait_for(lambda: state(**ON), 6)
+        time.sleep(1.2)
+        box.on = True
+        k.say('System.OnQuit', {'exitcode': 64})
+        k.dark()
+        box.on = False
+        ok = wait_for(lambda: p.logged('stays off (%d)' % n), SHUTDOWN + CHECK + 2)
+        check('off, and checked', ok and state(**OFF))
+        return len(reports) - 1
+
+    def power(mark):
+        out = []
+        for d in since(mark):
+            if not out or out[-1] != d['power']:
+                out.append(d['power'])
+        print('    reported: ' + ', '.join(out))
+        return out
+
+    print('[*] Kodi takes the connection')
+    mark = sleeps(1)
+    k.slow = 0.12  # the whole read takes most of a second
+    k.start()
+    becomes('on, with everything', 6, title='One', **ON)
+    check('straight from off to on', power(mark) == ['off', 'on'])
+    check('nothing of what plays while it is off', not [d for d in since(mark) if d['power'] == 'off' and (d['playing'] or d.get('title'))])
+
+    print('[*] it takes too long')
+    mark = sleeps(2)
+    n = len(k.srv.conns)
+    k.deaf = True
+    k.start()
+    wait_for(lambda: k.srv.conns, 5)
+    t = time.time()
+    time.sleep(BACK - 0.4)
+    check('off while it may still come', power(mark) == ['off'])
+    becomes('then unknown', 2.5, **UNKNOWN)
+    check('not later than it says: %.1f s' % (time.time() - t), time.time() - t < BACK + 1.5)
+    k.deaf = False
+    becomes('on once it was read', 8, **ON)
+    check('and off never came back', power(mark) == ['off', 'unknown', 'on'])
+
+    print('[*] it refuses the connection')
+    mark = sleeps(3)
+    for c in k.full:
+        c.close()
+    k.full = []
+    becomes('unknown at once', 5, **UNKNOWN)
+    k.slow = 0.12
+    k.start()
+    becomes('on', 6, **ON)
+    check('and never off in between', power(mark) == ['off', 'unknown', 'on'])
+
+    print('[*] the connection ends before it was read')
+    mark = sleeps(4)
+    k.before['JSONRPC.SetConfiguration'] = k.stop
+    k.start()
+    wait_for(lambda: k.srv.conns, 5)
+    t = time.time()
+    becomes('unknown, without waiting', 2.5, **UNKNOWN)
+    check('%.1f s' % (time.time() - t), time.time() - t < 1.4)
+    k.start()
+    becomes('on', 6, **ON)
+    check('and never off in between', power(mark) == ['off', 'unknown', 'on'])
+
+    print('[*] every answer comes, but slowly')
+    mark = sleeps(5)
+    k.slow = 0.7
+    k.start()
+    wait_for(lambda: k.srv.conns, 5)
+    t = time.time()
+    becomes('unknown, in the middle of the read', 4, **UNKNOWN)
+    check('%.1f s' % (time.time() - t), BACK - 0.2 < time.time() - t < BACK + 1.3)
+    becomes('on', 10, **ON)
+    check('on the same connection, and never off in between', len(k.srv.conns) == 1 and power(mark) == ['off', 'unknown', 'on'])
+
+    print('[*] Kodi goes again before it was read')
+    mark = sleeps(6)
+    k.deaf = True
+    k.start()
+    wait_for(lambda: k.srv.open_conns(), 5)
+    time.sleep(0.3)
+    k.say('System.OnQuit', {'exitcode': 66})
+    t = time.time()
+    becomes('a restart: unknown, without waiting', 2.5, **UNKNOWN)
+    check('%.1f s' % (time.time() - t), time.time() - t < 1.4)
+    k.deaf = False
+    becomes('on', 8, **ON)
+    check('and never off in between', power(mark) == ['off', 'unknown', 'on'])
+    p.stop()
+
+
 PARTS = {'state': part_state, 'keys': part_keys, 'scroll': part_scroll, 'config': part_config, 'races': part_races, 'leaving': part_leaving, 'sound': part_sound, 'saver': part_saver, 'joins': part_joins, 'loading': part_loading,
-         'outages': part_outages, 'retry': part_retry, 'shutdown': part_shutdown}
+         'outages': part_outages, 'retry': part_retry, 'shutdown': part_shutdown, 'wakes': part_wakes}
 PARTS[PART]()
 
 print('[*] every report')
 flat = [d for _, r in reports for d in r['states']]
-if PART != 'shutdown':
+if PART not in ('shutdown', 'wakes'):
     check('%d reports: never "off"' % len(reports), flat and all(d['power'] in ('on', 'unknown') for d in flat))
 check('available is on or off, else unknown', all((d['power'] in ('on', 'off')) == d['available'] for d in flat))
 if PART == 'joins':  # on, and what plays can be unknown
@@ -1738,7 +1843,7 @@ else:
 check('no volume or mute of a Kodi that is not on', not [d for d in flat if d['power'] != 'on' and (d['volume'], d['muted']) != (None, None)])
 check('nothing is left of a Kodi that is not on', not [d for d in flat if d['power'] != 'on' and any(d.get(f) is not None for f in ('title', 'artist', 'album', 'elapsed', 'duration'))])
 gaps = [b[0] - a[0] for a, b in zip(reports, reports[1:]) if a[1]['session'] == b[1]['session']]
-check('not too often (%.2f s)' % min(gaps), min(gaps) > (1.0 if PART == 'shutdown' else 0.25))
+check('not too often (%.2f s)' % min(gaps), min(gaps) > (1.0 if PART in ('shutdown', 'wakes') else 0.25))
 if PART not in ('state', 'config'):  # there the last device goes
     check('and often enough (the longest wait %.1f s)' % max(gaps), max(gaps) < 2.6)
 if failures:

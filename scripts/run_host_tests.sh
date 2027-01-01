@@ -265,7 +265,9 @@ PART=joins build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=loading build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=config build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]/-DINVENTORY_MS=1000/-DINVENTORY_MS=60000}"
 PART=shutdown build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]/-DREPORT_MS=300/-DREPORT_MS=2000}" -DREPORT_SOON_MS=1100 \
-    -DSHUTDOWN_MS=2000 -DCHECK_MS=1000 -include "$ROOT/kodi/test_net.h"
+    -DSHUTDOWN_MS=2000 -DCHECK_MS=1000 -DBACK_MS=1500 -include "$ROOT/kodi/test_net.h"
+PART=wakes build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]/-DREPORT_MS=300/-DREPORT_MS=2000}" -DREPORT_SOON_MS=1100 \
+    -DSHUTDOWN_MS=2000 -DCHECK_MS=1000 -DBACK_MS=1500 -include "$ROOT/kodi/test_net.h"
 PART=races build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=leaving build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=outages build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"

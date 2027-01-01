@@ -28,6 +28,9 @@
 #ifndef LEAVING_MS
 #define LEAVING_MS 10000      /* Kodi said that it quits, restarts or sleeps: connect again after this */
 #endif
+#ifndef BACK_MS
+#define BACK_MS 3000          /* it was off and takes a connection again: "off" until it is read, but no longer than this */
+#endif
 #ifndef SHUTDOWN_MS
 #define SHUTDOWN_MS 10000     /* Kodi shuts the system down: "off" at once, and checked after this */
 #endif
@@ -116,7 +119,7 @@ enum { BY_UNSEEN, BY_KODI, BY_OTHER }; /* who a volume or mute key works on, see
  * began, or started right then, so nothing tells */
 enum { SAVER_NO, SAVER_YES, SAVER_SAID, SAVER_MAYBE, SAVER_MAYBE_SAID };
 
-enum { DOWN_NO, DOWN_WAIT, DOWN_CHECK, DOWN_KEPT }; /* "off" is reported in all but the first */
+enum { DOWN_NO, DOWN_WAIT, DOWN_CHECK, DOWN_KEPT, DOWN_BACK }; /* "off" is reported in all but the first */
 
 typedef struct {
     int player, speed, volume, muted; /* speed 0: paused */
@@ -163,7 +166,7 @@ typedef struct {
     int can;                          /* canshutdown, as this connection's Kodi said */
     int down, net;                    /* DOWN_*; net: the router answered in this check */
     unsigned gen;                     /* the number of this shutdown: an answer to an older check never fits */
-    uint64_t down_at, ping_at;        /* the end of DOWN_WAIT or DOWN_CHECK; the next question */
+    uint64_t down_at, ping_at;        /* the end of DOWN_WAIT, DOWN_CHECK or DOWN_BACK; the next question */
     struct in_addr down_ip, gw;       /* the box that shuts down, and the router */
     uint64_t guest;                   /* not in the plugin's list: when the last key came, else 0 */
     char why[200], version[24];       /* what went wrong last; Kodi's version */
@@ -391,6 +394,7 @@ static void show(dev_t_ *d) {
     d->hold = 0;
     d->behind = 0;
     d->tries = 0;
+    if (d->down) s_soon = plg_mono_ms() + REPORT_MS;
     d->down = DOWN_NO;
 }
 
@@ -438,6 +442,8 @@ static void off(dev_t_ *d) {
     scroll_end(d);
 }
 
+static void down_end(dev_t_ *d, const char *why);
+
 /* The connection is gone, or there is none, and Kodi did not say why */
 static void lost_by(dev_t_ *d, const char *why, int refused) {
     uint64_t now = plg_mono_ms();
@@ -447,6 +453,7 @@ static void lost_by(dev_t_ *d, const char *why, int refused) {
     if (!d->said || was) printf("[-] " ID ": %s:%d: %s\n", d->c.host, d->c.port, why); /* not at every try */
     d->said = 1;
     if (was && now - d->up_at >= STABLE_MS) d->retry = 0;
+    if (d->down == DOWN_BACK) down_end(d, "the box took a connection, and it is gone");
     off(d);
     if (!refused) d->refused_at = 0;
     else if (!d->refused_at) d->refused_at = now;
@@ -564,6 +571,7 @@ static void pings_read(void) {
 }
 
 static void down_work(dev_t_ *d, uint64_t now) {
+    if (d->down == DOWN_BACK && now >= d->down_at) down_end(d, "the box takes a connection, but its state was not read in time");
     if (d->down == DOWN_WAIT && now >= d->down_at) {
         if (s_ping < 0) s_ping = PING_OPEN();
         d->down = DOWN_CHECK;
@@ -593,6 +601,7 @@ static void leaves(dev_t_ *d, const char *method, const char *data) {
     int down = num(data, "exitcode", &code) && code == 64 && d->can && strcmp(method, "System.OnQuit") == 0;
     if (code >= 0) printf("[*] " ID ": %s:%d: %s, exit code %ld\n", d->c.host, d->c.port, method, code);
     else printf("[*] " ID ": %s:%d: %s\n", d->c.host, d->c.port, method);
+    if (!down) down_end(d, "Kodi runs, and goes");
     off(d);
     forget(d);
     snprintf(d->why, sizeof(d->why), down ? "Kodi is shutting the system down" : "Kodi has quit, restarted or gone to sleep");
@@ -632,7 +641,13 @@ static void tcp_done(dev_t_ *d) {
     socklen_t len = sizeof(err);
     if (getsockopt(d->ws.fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) err = errno;
     /* connected or refused: something is running there */
-    if (!err || err == ECONNREFUSED) down_end(d, err ? "the box refuses the connection, so it runs" : "the box takes a connection");
+    if (!err && d->down == DOWN_KEPT) { /* mostly Kodi, read in a moment: no "unknown" for that long */
+        d->down = DOWN_BACK;
+        d->down_at = plg_mono_ms() + BACK_MS;
+        printf("[*] " ID ": %s:%d: was off (%u), and takes a connection\n", d->c.host, d->c.port, d->gen);
+    } else if (!err || err == ECONNREFUSED) {
+        down_end(d, err ? "the box refuses the connection, so it runs" : "the box takes a connection");
+    }
     if (err) {
         lookup_doubt(&d->look);
         lost_by(d, err == ECONNREFUSED ? "The port is closed: Kodi does not run, or does not allow remote control from applications on other systems"
@@ -1312,7 +1327,7 @@ static void dev_work(dev_t_ *d, int *timeout) {
     }
     now = plg_mono_ms();
     if (d->hold) sooner(timeout, d->hold, now);
-    if (d->down == DOWN_WAIT || d->down == DOWN_CHECK) sooner(timeout, d->down_at, now);
+    if (d->down && d->down != DOWN_KEPT) sooner(timeout, d->down_at, now);
     if (d->down == DOWN_CHECK) sooner(timeout, d->ping_at, now);
     if (d->key_at) sooner(timeout, d->key_at, now);
     if (d->st == ST_OFF) sooner(timeout, d->retry_at, now);
