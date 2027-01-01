@@ -109,6 +109,10 @@ enum { P_NONE, P_PICTURE, P_AUDIO, P_VIDEO }; /* the order that counts when seve
 
 enum { BY_UNSEEN, BY_KODI, BY_OTHER }; /* who a volume or mute key works on, see "Volume" below */
 
+/* What plays started right after the screensaver. _SAID: that is in the log. MAYBE: it played already when this connection
+ * began, or started right then, so nothing tells */
+enum { SAVER_NO, SAVER_YES, SAVER_SAID, SAVER_MAYBE, SAVER_MAYBE_SAID };
+
 enum { DOWN_NO, DOWN_WAIT, DOWN_CHECK, DOWN_KEPT }; /* "off" is reported in all but the first */
 
 typedef struct {
@@ -117,6 +121,7 @@ typedef struct {
     long elapsed, duration;           /* seconds, -1 not known */
     uint64_t at;                      /* when elapsed was true */
     int bare;                         /* an item that Kodi knows nothing of but its file name */
+    int unsure;                       /* it can be a screensaver's: what plays is not known */
 } snap_t;
 
 typedef struct {
@@ -147,8 +152,8 @@ typedef struct {
     int vol_by, mute_by;              /* BY_* */
     int key_wait, key_vol;            /* keys on trial: 1 volume, 2 mute, 0 none; the volume before, -1 not known */
     uint64_t key_at;                  /* when that ends, 0: not answered yet */
-    uint64_t saver_at;                /* the screensaver started, 0: not, or too long ago to matter */
-    int saver;                        /* what plays started right after it: 1, and 2 when it is in the log */
+    uint64_t saver_at;                /* the screensaver started, or can have, 0: not, or too long ago to matter */
+    int saver, saver_next;            /* SAVER_*: of what plays; of what starts soon after saver_at */
     int can;                          /* canshutdown, as this connection's Kodi said */
     int down, net;                    /* DOWN_*; net: the router answered in this check */
     unsigned gen;                     /* the number of this shutdown: an answer to an older check never fits */
@@ -363,7 +368,7 @@ static void forget(dev_t_ *d) {
 static void show(dev_t_ *d) {
     const snap_t *a = &d->now, *b = &d->next;
     long jump = position(b) - position(a);
-    if (!d->shown || a->player != b->player || a->speed != b->speed || a->volume != b->volume || a->muted != b->muted ||
+    if (!d->shown || a->player != b->player || a->speed != b->speed || a->unsure != b->unsure || a->volume != b->volume || a->muted != b->muted ||
         strcmp(a->title, b->title) != 0 || strcmp(a->artist, b->artist) != 0 || strcmp(a->album, b->album) != 0 ||
         a->duration != b->duration || (a->elapsed < 0) != (b->elapsed < 0) || jump > JUMP_S || jump < -JUMP_S ||
         (b->speed != 0 && b->speed != 1)) /* winding: the Hub counts on at normal speed */
@@ -411,7 +416,7 @@ static void off(dev_t_ *d) {
     d->ask = ASK_NONE;
     d->msg = d->again = d->tries = 0;
     d->play_at = d->read_at = d->key_at = d->saver_at = d->load_at = d->av_at = 0;
-    d->key_wait = d->saver = 0;
+    d->key_wait = d->saver = d->saver_next = 0;
 }
 
 /* The connection is gone, or there is none, and Kodi did not say why */
@@ -664,6 +669,8 @@ static void upgrade_step(dev_t_ *d) {
     d->st = ST_READY;
     d->up_at = d->ws.last_rx_ms = d->behind = plg_mono_ms();
     d->said = d->can = 0;
+    d->saver_at = d->up_at; /* Kodi does not repeat what it said before */
+    d->saver = d->saver_next = SAVER_MAYBE;
     if (d->vol_by == BY_KODI) d->vol_by = BY_UNSEEN; /* a soundbar can be there since */
     if (d->mute_by == BY_KODI) d->mute_by = BY_UNSEEN;
     /* Each one named: Kodi takes a missing "Application" from "Other" */
@@ -705,14 +712,19 @@ static void read_failed(dev_t_ *d) {
  * place in Kodi's library is taken for one: everything else that starts at that moment is what somebody plays. */
 static void saver_check(dev_t_ *d) {
     snap_t *s = &d->next;
-    if (s->player != P_VIDEO || !s->bare) {
-        d->saver = 0;
+    int maybe = d->saver >= SAVER_MAYBE;
+    if (s->player != P_VIDEO || !s->bare || (maybe && !s->speed)) { /* paused: somebody did that */
+        d->saver = SAVER_NO;
         return;
     }
-    if (d->saver == 1) printf("[*] " ID ": %s:%d: a video of the screensaver: idle\n", d->c.host, d->c.port);
-    d->saver = 2;
-    s->player = P_NONE;
-    s->speed = 0;
+    if (d->saver == SAVER_YES || d->saver == SAVER_MAYBE)
+        printf("[*] " ID ": %s:%d: a video of the screensaver: %s\n", d->c.host, d->c.port, maybe ? "maybe, so what plays is unknown" : "idle");
+    d->saver = maybe ? SAVER_MAYBE_SAID : SAVER_SAID;
+    s->unsure = maybe;
+    if (!maybe) {
+        s->player = P_NONE;
+        s->speed = 0;
+    }
     s->title[0] = s->artist[0] = s->album[0] = '\0';
     s->elapsed = s->duration = -1;
 }
@@ -880,10 +892,13 @@ static void on_notification(dev_t_ *d, const char *method, const char *msg) {
         leaves(d, method, val_of(val_of(msg, "params", '{'), "data", '{'));
     } else if (strcmp(method, "GUI.OnScreensaverActivated") == 0) {
         d->saver_at = plg_mono_ms();
+        d->saver_next = SAVER_YES;
     } else if (strcmp(method, "Player.OnStop") == 0) { /* also between two tracks, and of one player out of two */
-        if (d->saver) /* at its end the screensaver's next one can follow */
+        if (d->saver) { /* at its end the screensaver's next one can follow */
             d->saver_at = is_true(val_of(val_of(msg, "params", '{'), "data", '{'), "end") ? plg_mono_ms() : 0;
-        d->saver = 0;
+            d->saver_next = d->saver >= SAVER_MAYBE ? SAVER_MAYBE : SAVER_YES;
+        }
+        d->saver = SAVER_NO;
         d->play_at = d->load_at = 0;
         if (reading) read_drop(d);
         d->read_at = 0;
@@ -898,8 +913,10 @@ static void on_notification(dev_t_ *d, const char *method, const char *msg) {
         }
         if (strcmp(method, "Player.OnPlay") == 0) {
             if (!d->av_at || plg_mono_ms() - d->av_at >= SAME_MS) d->load_at = plg_mono_ms();
-            d->saver = d->saver_at && plg_mono_ms() - d->saver_at < SAVER_MS;
+            d->saver = d->saver_at && plg_mono_ms() - d->saver_at < SAVER_MS ? d->saver_next : SAVER_NO;
             d->saver_at = 0;
+        } else if (d->saver >= SAVER_MAYBE && (strcmp(method, "Player.OnPause") == 0 || strcmp(method, "Player.OnResume") == 0)) {
+            d->saver = SAVER_NO; /* somebody is there */
         }
         if (reading) d->again = whole ? 2 : d->again ? d->again : 1;
         else read_in(d, SOON_MS);
@@ -946,6 +963,10 @@ static void jobs_send(dev_t_ *d) {
         j->msg = ++s_msg;
         j->sent = plg_mono_ms();
         d->saver_at = 0; /* somebody is there: what starts now is no screensaver */
+        if (d->saver >= SAVER_MAYBE) { /* and what plays is none either, if it is still there after this key */
+            d->saver = SAVER_NO;
+            read_in(d, STOP_MS);
+        }
         if (key_sound(j->key)) {
             if (!d->key_wait) d->key_vol = d->shown ? d->now.volume : -1;
             d->key_wait |= key_sound(j->key);
@@ -1172,7 +1193,7 @@ static void state_report(void) {
             hub_state_add(&(hub_state_t){d->c.id, 1, "off", -1, -1, NULL, NULL});
             continue;
         }
-        hub_state_t st = {d->c.id, d->shown, "on", volume_known(d) ? s->volume : -1, mute_known(d) ? s->muted : -1, !s->player ? "idle" : s->speed ? "playing" : "paused", NULL};
+        hub_state_t st = {d->c.id, d->shown, "on", volume_known(d) ? s->volume : -1, mute_known(d) ? s->muted : -1, s->unsure ? NULL : !s->player ? "idle" : s->speed ? "playing" : "paused", NULL};
         if (s_media != 1 || !d->shown || !s->player) {
             hub_state_add(&st); /* the Hub clears what an entry leaves out */
             continue;

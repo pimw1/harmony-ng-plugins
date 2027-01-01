@@ -260,6 +260,7 @@ PART=state build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=keys build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=sound build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=saver build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
+PART=joins build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=loading build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=config build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]/-DINVENTORY_MS=1000/-DINVENTORY_MS=60000}"
 PART=shutdown build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]/-DREPORT_MS=300/-DREPORT_MS=2000}" -DREPORT_SOON_MS=1100 \

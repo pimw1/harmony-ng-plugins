@@ -4,7 +4,8 @@ One Kodi device for the Hub: the keys, and what Kodi really does, whoever contro
 volume, mute, title, artist, album and position. Both go over Kodi's own network interface. What is reported is
 read from Kodi, never what a key was supposed to do.
 
-> **Not tested yet** on a real Hub, and only in part on one real Kodi. See [Compatibility](#compatibility).
+> **Tested in part** with one real Hub and one real Kodi. The keys, and the state of a film, are not tested on a Hub
+> yet. See [Compatibility](#compatibility).
 
 ## Setup
 
@@ -54,7 +55,7 @@ HTTP and Bluetooth are not in this plugin: those are the Hub's own transports, a
 | Field | From |
 | :--- | :--- |
 | `available`, `power` | `true` and `on`: connected, and everything was read. `true` and `off`: Kodi shut the system down, see below. Otherwise `false` and `unknown` |
-| `playing` | `playing`, `paused` or `idle` |
+| `playing` | `playing`, `paused` or `idle`. Unknown (null) for a video that can be a screensaver's, see below |
 | `volume`, `muted` | Kodi's own, also when idle. Unknown (null) when the volume keys work on something else, see below |
 | `title`, `artist`, `album` | What plays. An episode: its title, with the show as artist. Live TV: the programme, with the channel as artist; without a guide, the channel. At most 127 bytes each |
 | `elapsed`, `duration` | In seconds. None for live TV and pictures, and none while something new loads; no `duration` for a stream |
@@ -120,9 +121,15 @@ Some screensavers play videos with Kodi's ordinary player. Such a video is repor
 - Kodi knows nothing of it but its file name: no title, artist, show or channel, and it is not in the library;
 - no key came through this plugin in between.
 
-All else is reported as what plays. So a screensaver's video can still show as `playing`: when it has a title, when the
-box needs longer to start it, or when the plugin connected while it was running. The other way around, a video without
-any title that somebody starts with another remote within those 3 s shows as `idle`.
+**When the plugin connects while such a video plays already** (the Hub restarted, the network was gone), it missed what
+Kodi said before, and Kodi does not tell later. What plays is then unknown (null) and the power `on`, also for the next
+such video that follows by itself, and for one that starts within 3 s after the connection. It ends when Kodi gives a
+title, when somebody pauses, resumes or stops it, or with a key through this plugin. A film of yours without any title
+is unknown in the same way.
+
+All else is reported as what plays. So a screensaver's video can still show as `playing`: when it has a title, or when
+the box needs longer to start it. The other way around, a video without any title that somebody starts with another
+remote within those 3 s shows as `idle`.
 
 ### Several players
 
@@ -162,7 +169,7 @@ ends in `unknown` until Kodi can be read again.
 
 | Device | System | Kodi | Result |
 |---|---|---|---|
-| Ugoos AM6B+ | CoreELEC, P3i build | 21.3 | In part, and without a Hub: connecting, the state of films, no position while a film loads, a restart, an orderly shutdown, and 16 of the 22 commands worked. Volume and mute with a soundbar are unknown, and a screensaver video is idle, as meant. Not tested: a shutdown that fails, sleep (this box offers none), music, live TV |
+| Ugoos AM6B+ | CoreELEC, P3i build | 21.3 | In part. With a Hub (4.1.3, version 0.1.0): connecting, a restart (unknown), an orderly shutdown (off), on again, and the pace of the tries after a refusal, `PowerOn` and a toggle. Without a Hub: connecting, the state of films, no position while a film loads, a restart, an orderly shutdown, and 16 of the 22 commands worked. Volume and mute with a soundbar are unknown, and a screensaver video is idle, as meant. Not tested: a shutdown that fails, sleep (this box offers none), music, live TV |
 
 The restart and the shutdown on that box, on 1 January 2027, with the plugin on a computer in the same network:
 
@@ -201,7 +208,7 @@ A result counts for that device and build only; it does not move the others out 
 
 `scripts/run_host_tests.sh` runs `test_fake_kodi.py` against fake Kodis, a fake Hub and a fake router, in eleven
 parts: what is reported (`state`), the commands, compared with `devices/kodi.json` (`keys`), who the volume keys work on
-(`sound`), screensavers (`saver`), a film that loads
+(`sound`), screensavers (`saver`, `joins`), a film that loads
 (`loading`), a changed device list (`config`), changes at every point of a read (`races`), quitting and sleep (`leaving`), lost or dead connections
 (`outages`), when it tries to connect (`retry`) and shutdowns (`shutdown`, with 2 s in place of 10 s). `test_kodi.c` checks the
 times of a real build, the tries on a clock of its own and, where the user may, a real echo request.

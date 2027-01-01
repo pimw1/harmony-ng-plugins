@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """kodi against fake Kodis and a fake Hub (its device list on 127.0.0.1:$KODI_HUB_PORT, 18091, and its
-report socket). PART: state, keys, sound, saver, loading, config, races, leaving, outages, retry, shutdown (see run_host_tests.sh for the short
+report socket). PART: state, keys, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown (see run_host_tests.sh for the short
 times it is built with). Every report of every part is checked: no "power": "off" but in the shutdown part,
 nothing left of a Kodi that is off or unknown.
 Usage: test_fake_kodi.py <bin> <work>"""
@@ -798,6 +798,124 @@ def part_saver():
     p.stop()
 
 
+def part_joins():
+    """Seen on a real Hub: the plugin connects while a screensaver's video plays, and missed what Kodi said before it"""
+    k = Kodi(PORT)
+    aerial = {'type': 'movie', 'label': 'comp_x_SDR_4K_HEVC.mov', 'title': '', 'artist': [], 'album': '', 'showtitle': '', 'channel': ''}
+    devices[:] = [dev('8')]
+
+    def video(kind='video', speed=1, **item):
+        k.players = []
+        k.play(kind, speed=speed, at=50)
+        k.item[k.players[0]['playerid']] = dict(aerial, **item)
+
+    def again(secs=0.6):
+        """A new connection; whatever plays goes on"""
+        k.stop()
+        time.sleep(0.2)
+        k.start()
+        n = k.count('JSONRPC.SetConfiguration')
+        mark = len(reports)
+        wait_for(lambda: k.count('JSONRPC.SetConfiguration') > n, 6)
+        time.sleep(secs)
+        return mark
+
+    def unknown(name, mark=None, secs=2.3):
+        ok = wait_for(lambda: state(available=True, power='on', playing=None), 4)
+        mark = len(reports) if mark is None else mark
+        time.sleep(secs)
+        got = since(mark) + [now()]
+        check(name if ok else '%s: %s' % (name, now()), ok and {(d['power'], d.get('playing')) for d in got} == {('on', None)}
+              and not [d for d in got if d.get('title') or d.get('elapsed') is not None or d.get('duration') is not None])
+
+    def ends(end):
+        k.players = []
+        k.say('Player.OnStop', {'end': end, 'item': {'title': '', 'type': 'movie'}})
+
+    print('[*] a video without any title that plays already')
+    video()
+    p = start()
+    unknown('on, and what plays is unknown, without a title or position')
+    k.say('Player.OnSeek')
+    k.say('Application.OnVolumeChanged')
+    unknown('read again: still unknown')
+    ends(True)
+    time.sleep(0.5)
+    video()
+    mark = len(reports)
+    k.changes('Player.OnPlay', 'Player.OnAVChange', 'Player.OnAVStart')
+    unknown('the next one, right after its end: unknown too', mark)
+    with open(p.log_path) as f:
+        n = f.read().count('maybe, so what plays is unknown')
+    check('the log tells it once for each video: %d' % n, n == 2)
+    ends(False)
+    becomes('somebody stops it: idle', playing='idle')
+    video()
+    k.changes('Player.OnPlay', 'Player.OnAVStart')
+    becomes('the same file after that: it plays', playing='playing', title=aerial['label'])
+
+    print('[*] what ends the doubt')
+    again()
+    unknown('a new connection: unknown', secs=0.5)
+    k.speed[1] = 0
+    k.say('Player.OnPause')
+    becomes('paused: somebody is there', playing='paused', title=aerial['label'])
+    k.speed[1] = 1
+    k.say('Player.OnResume')
+    becomes('and it plays on', playing='playing', title=aerial['label'])
+    again()
+    unknown('unknown', secs=0.5)
+    k.changes('Player.OnPause', 'Player.OnResume')
+    becomes('paused and resumed before it was read: it plays', playing='playing', title=aerial['label'])
+    again()
+    unknown('unknown', secs=0.5)
+    check('a key is done', key(p, 'Select').get('ok'))
+    becomes('a key through the plugin: it plays', playing='playing', title=aerial['label'])
+    again()
+    unknown('unknown', secs=0.5)
+    k.item[1] = dict(aerial, title='Film')
+    k.say('Player.OnAVChange')
+    becomes('a title: it plays', playing='playing', title='Film')
+    k.item[1] = dict(aerial)
+    k.say('Player.OnAVChange')
+    becomes('and it stays what it is', playing='playing', title=aerial['label'])
+
+    print('[*] what is never in doubt')
+    for name, item, want in (('a film with a title', dict(title='Film'), 'playing'), ('a film of the library', dict(id=425, label='Film'), 'playing'),
+                             ('live TV', dict(type='channel', channel='Film'), 'playing'), ('music without a title', dict(kind='audio', type='unknown'), 'playing'),
+                             ('a paused video without a title', dict(speed=0), 'paused')):
+        video(**item)
+        mark = again()
+        becomes(name + ' that plays already: ' + want, playing=want)
+        check('and it was never unknown', all(d.get('playing') for d in since(mark) if d['power'] == 'on'))
+
+    print('[*] a start just after the connection')
+    k.players = []
+    again(0.1)
+    becomes('idle', playing='idle')
+    time.sleep(SAVER)
+    video()
+    k.changes('Player.OnPlay', 'Player.OnAVStart')
+    becomes('later than the screensaver can be: it plays', playing='playing', title=aerial['label'])
+    ends(False)
+    becomes('idle again', playing='idle')
+    again(0.1)
+    video()
+    k.changes('Player.OnPlay', 'Player.OnAVStart')
+    unknown('at once: unknown', secs=0.5)
+    ends(False)
+    becomes('stopped: idle', playing='idle')
+    again(0.1)
+    k.say('GUI.OnScreensaverActivated')
+    time.sleep(0.3)
+    video()
+    k.changes('Player.OnPlay', 'Player.OnAVStart')
+    becomes('the screensaver was announced: idle', playing='idle')
+    time.sleep(1.5)
+    check('and it stays idle', state(playing='idle'))
+    p.stop()
+
+
 def send_raw(p, data):
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         s.sendto(json.dumps(data).encode(), p.sock)
@@ -1448,7 +1566,7 @@ def part_shutdown():
     check('stops when told, in the middle of a check', p.stop() in (0, -15) and sockets > 0)
 
 
-PARTS = {'state': part_state, 'keys': part_keys, 'config': part_config, 'races': part_races, 'leaving': part_leaving, 'sound': part_sound, 'saver': part_saver, 'loading': part_loading,
+PARTS = {'state': part_state, 'keys': part_keys, 'config': part_config, 'races': part_races, 'leaving': part_leaving, 'sound': part_sound, 'saver': part_saver, 'joins': part_joins, 'loading': part_loading,
          'outages': part_outages, 'retry': part_retry, 'shutdown': part_shutdown}
 PARTS[PART]()
 
@@ -1457,7 +1575,10 @@ flat = [d for _, r in reports for d in r['states']]
 if PART != 'shutdown':
     check('%d reports: never "off"' % len(reports), flat and all(d['power'] in ('on', 'unknown') for d in flat))
 check('available is on or off, else unknown', all((d['power'] in ('on', 'off')) == d['available'] for d in flat))
-check('"on" only together with everything else', all((d['power'] == 'on') == (d['playing'] is not None) for d in flat))
+if PART == 'joins':  # on, and what plays can be unknown
+    check('what plays is only known while it is on', all(d['power'] == 'on' or d['playing'] is None for d in flat))
+else:
+    check('"on" only together with everything else', all((d['power'] == 'on') == (d['playing'] is not None) for d in flat))
 check('no volume or mute of a Kodi that is not on', not [d for d in flat if d['power'] != 'on' and (d['volume'], d['muted']) != (None, None)])
 check('nothing is left of a Kodi that is not on', not [d for d in flat if d['power'] != 'on' and any(d.get(f) is not None for f in ('title', 'artist', 'album', 'elapsed', 'duration'))])
 gaps = [b[0] - a[0] for a, b in zip(reports, reports[1:]) if a[1]['session'] == b[1]['session']]
