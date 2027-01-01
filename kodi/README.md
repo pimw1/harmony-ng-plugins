@@ -41,7 +41,13 @@ The 22 commands of the Kodi template, with the same names, methods and parameter
 | `UpdateLibrary` | `VideoLibrary.Scan` |
 | `Refresh` (optional) | Nothing for Kodi: reads its state now |
 
-- A press runs a command once, however long the button is held.
+- A press runs a command once, however long the button is held. Only the four arrows go on while they are held.
+- **A held arrow scrolls**, faster and faster: the plugin tells Kodi every 50 ms how long the arrow is down
+  (`holdtime`), and Kodi's lists do the rest, as with a remote of its own: about 10 items a second at first, 30 or more
+  after 3 s. Only in the direction of the list. Elsewhere each message is a step. While a video plays it is one step
+  every 150 ms, since each can be a jump in the film. It ends with the release, or 600 ms after the Hub's last word. An
+  arrow with a long press of its own in Kodi's keymap does that instead. Not tested on a real Kodi yet.
+- In the web app, holding works on the **Remote** tab, not in the list of commands.
 - A command succeeds when Kodi says so. Else it fails with a reason, within 3 s. One that was sent over a connection
   that then broke is not sent again: it may have worked.
 - Without a connection a key makes the plugin connect at once. After Kodi said that it quits, sleeps or shuts down,
@@ -208,7 +214,7 @@ A result counts for that device and build only; it does not move the others out 
 
 `scripts/run_host_tests.sh` runs `test_fake_kodi.py` against fake Kodis, a fake Hub and a fake router, in eleven
 parts: what is reported (`state`), the commands, compared with `devices/kodi.json` (`keys`), who the volume keys work on
-(`sound`), screensavers (`saver`, `joins`), a film that loads
+(`sound`), held arrows (`scroll`), screensavers (`saver`, `joins`), a film that loads
 (`loading`), a changed device list (`config`), changes at every point of a read (`races`), quitting and sleep (`leaving`), lost or dead connections
 (`outages`), when it tries to connect (`retry`) and shutdowns (`shutdown`, with 2 s in place of 10 s). `test_kodi.c` checks the
 times of a real build, the tries on a clock of its own and, where the user may, a real echo request.

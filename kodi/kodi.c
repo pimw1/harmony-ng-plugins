@@ -96,6 +96,9 @@
 #ifndef JOB_MS
 #define JOB_MS 3000           /* a key: from its press to Kodi's answer, also when it has to connect first */
 #endif
+#define SCROLL_MS 50           /* a held arrow: between two messages. Kodi counts at most 50 ms of a hold for each */
+#define SCROLL_FILM_MS 150    /* the same while a video plays, where each one can be a jump in it */
+#define SCROLL_END_MS 600     /* a hold ends this long after the Hub's last word of it: a release can be lost */
 #define GUEST_MS 3600000      /* a device that is not in the plugin's list stays this long after its last key */
 #define JUMP_S 2              /* a position this far off is news, in seconds */
 #define MAX_DEVS 16
@@ -154,6 +157,9 @@ typedef struct {
     uint64_t key_at;                  /* when that ends, 0: not answered yet */
     uint64_t saver_at;                /* the screensaver started, or can have, 0: not, or too long ago to matter */
     int saver, saver_next;            /* SAVER_*: of what plays; of what starts soon after saver_at */
+    int scroll, scroll_msg;           /* the arrow that is down: its place in s_key + 1, 0 none; its message on the way */
+    uint64_t scroll_from, scroll_to;  /* since when it is down; held until then, 0: not held, or not yet */
+    uint64_t scroll_at, scroll_sent;  /* the next message, the last one */
     int can;                          /* canshutdown, as this connection's Kodi said */
     int down, net;                    /* DOWN_*; net: the router answered in this check */
     unsigned gen;                     /* the number of this shutdown: an answer to an older check never fits */
@@ -293,6 +299,11 @@ static long seconds(const char *obj, const char *key) {
 
 /* ---- Keys ---- */
 
+static void sooner(int *timeout, uint64_t at, uint64_t now) {
+    int left = at <= now ? 0 : at - now > 60000 ? 60000 : (int)(at - now);
+    if (*timeout < 0 || left < *timeout) *timeout = left;
+}
+
 /* The commands of devices/kodi.json, with the same methods and parameters (test_fake_kodi.py compares them) */
 static const struct { const char *name, *method, *params; } s_key[] = {
 #define BUTTON(b) "Input.ButtonEvent", "{\"button\":\"" b "\",\"keymap\":\"R1\"}"
@@ -320,6 +331,8 @@ static const struct { const char *name, *method, *params; } s_key[] = {
     {"Mute", "Application.SetMute", "{\"mute\":\"toggle\"}"},
     {"UpdateLibrary", "VideoLibrary.Scan", NULL},
 };
+
+#define SCROLL_KEYS 4 /* the arrows, the first ones */
 
 static int key_find(const char *name) {
     for (int i = 0; i < (int)(sizeof(s_key) / sizeof(s_key[0])); i++) if (plg_streq(s_key[i].name, name)) return i;
@@ -410,6 +423,11 @@ static void key_judge(dev_t_ *d, int by) {
 
 /* ---- Connection ---- */
 
+static void scroll_end(dev_t_ *d) {
+    d->scroll = d->scroll_msg = 0;
+    d->scroll_to = 0;
+}
+
 static void off(dev_t_ *d) {
     ws_close(&d->ws);
     d->st = ST_OFF;
@@ -417,6 +435,7 @@ static void off(dev_t_ *d) {
     d->msg = d->again = d->tries = 0;
     d->play_at = d->read_at = d->key_at = d->saver_at = d->load_at = d->av_at = 0;
     d->key_wait = d->saver = d->saver_next = 0;
+    scroll_end(d);
 }
 
 /* The connection is gone, or there is none, and Kodi did not say why */
@@ -937,6 +956,8 @@ static void on_message(dev_t_ *d, const char *msg) {
     } else if (num(msg, "id", &id) && d->msg && id == d->msg) {
         d->msg = 0;
         on_answer(d, msg);
+    } else if (num(msg, "id", &id) && d->scroll_msg && id == d->scroll_msg) {
+        d->scroll_msg = 0;
     } else if (num(msg, "id", &id)) {
         for (int i = 0; i < s_njob; i++) {
             if (!s_job[i].msg || s_job[i].msg != id) continue;
@@ -977,6 +998,39 @@ static void jobs_send(dev_t_ *d) {
                  params ? ",\"params\":" : "", params ? params : "");
         if (ws_send_text(&d->ws, req) != 0) lost(d, "Kodi closed the connection"); /* ends its jobs */
     }
+}
+
+/* A held arrow. Kodi has to be told how long it is down, again and again: its lists then scroll by themselves, faster
+ * and faster, as with a remote of its own (GUIBaseContainer.cpp, 19 to 22). One message at a time, and none while its
+ * press is on the way: nothing is left to scroll after the release. While a video plays, or nothing is known, single
+ * steps: each can be a jump in the film. */
+static void scroll_work(dev_t_ *d, int *timeout) {
+    static const char *const arrow[] = {"up", "down", "left", "right"}; /* the first of s_key */
+    uint64_t now = plg_mono_ms();
+    if (!d->scroll || !d->scroll_to) return;
+    if (now >= d->scroll_to) { /* not heard of any more; its next word goes on with it */
+        d->scroll_to = 0;
+        return;
+    }
+    sooner(timeout, d->scroll_to, now);
+    for (int i = 0; i < s_njob; i++) if (job_of(&s_job[i], &d->c)) return;
+    if (d->scroll_msg) {
+        if (now - d->scroll_sent >= JOB_MS) scroll_end(d);
+        return;
+    }
+    if (now >= d->scroll_at) {
+        char req[200], held[40] = "";
+        int film = !d->shown || d->now.player == P_VIDEO;
+        if (!film) snprintf(held, sizeof(held), ",\"holdtime\":%d", (int)(now - d->scroll_from));
+        d->scroll_msg = ++s_msg;
+        d->scroll_sent = now;
+        d->scroll_at = now + (film ? SCROLL_FILM_MS : SCROLL_MS);
+        snprintf(req, sizeof(req), "{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"Input.ButtonEvent\",\"params\":{\"button\":\"%s\",\"keymap\":\"R1\"%s}}",
+                 d->scroll_msg, arrow[d->scroll - 1], held);
+        if (ws_send_text(&d->ws, req) != 0) lost(d, "Kodi closed the connection");
+        return;
+    }
+    sooner(timeout, d->scroll_at, now);
 }
 
 static void jobs_late(uint64_t now) {
@@ -1152,7 +1206,13 @@ static void handle(const char *buf) {
         plg_reply(s_sock, &m, 0, "the plugin has no such command");
         return;
     }
-    if (!plg_once(&m)) { /* each press counts once, as with the template's HTTP commands */
+    if (!plg_once(&m)) { /* each press counts once, but a held arrow scrolls */
+        for (int i = 0; i < s_ndev; i++) {
+            dev_t_ *d = &s_dev[i];
+            if (refresh || strcmp(d->c.id, m.device_id) != 0 || d->scroll != key + 1) continue;
+            if (m.is_release) scroll_end(d);
+            else if (m.is_repeat && !m.stale) d->scroll_to = plg_mono_ms() + SCROLL_END_MS;
+        }
         plg_reply(s_sock, &m, 1, NULL);
         return;
     }
@@ -1164,6 +1224,13 @@ static void handle(const char *buf) {
         return;
     }
     if (d->st == ST_OFF) d->retry_at = 0;
+    if (!refresh) { /* any other key ends a hold */
+        scroll_end(d);
+        if (m.is_press && key < SCROLL_KEYS) {
+            d->scroll = key + 1;
+            d->scroll_from = d->scroll_at = now;
+        }
+    }
     if (refresh) {
         held_end(0, "asked again");
         s_held = m;
@@ -1209,11 +1276,6 @@ static void state_report(void) {
 
 /* ---- Main loop ---- */
 
-static void sooner(int *timeout, uint64_t at, uint64_t now) {
-    int left = at <= now ? 0 : at - now > 60000 ? 60000 : (int)(at - now);
-    if (*timeout < 0 || left < *timeout) *timeout = left;
-}
-
 /* What is due for one Kodi; when there is more goes to timeout */
 static void dev_work(dev_t_ *d, int *timeout) {
     uint64_t now = plg_mono_ms();
@@ -1239,6 +1301,7 @@ static void dev_work(dev_t_ *d, int *timeout) {
     }
     if (d->key_at && now >= d->key_at) key_judge(d, BY_OTHER);
     if (d->st == ST_READY) jobs_send(d);
+    if (d->st == ST_READY) scroll_work(d, timeout);
     if (d->st == ST_READY && d->ask == ASK_NONE) {
         if (s_held_until && !s_held_read && strcmp(s_held.device_id, d->c.id) == 0) {
             s_held_read = 1;

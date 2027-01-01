@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """kodi against fake Kodis and a fake Hub (its device list on 127.0.0.1:$KODI_HUB_PORT, 18091, and its
-report socket). PART: state, keys, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown (see run_host_tests.sh for the short
+report socket). PART: state, keys, scroll, sound, saver, joins, loading, config, races, leaving, outages, retry, shutdown (see run_host_tests.sh for the short
 times it is built with). Every report of every part is checked: no "power": "off" but in the shutdown part,
 nothing left of a Kodi that is off or unknown.
 Usage: test_fake_kodi.py <bin> <work>"""
@@ -916,6 +916,162 @@ def part_joins():
     p.stop()
 
 
+def part_scroll():
+    """An arrow that is held, as the Hub tells it: a press, a word every now and then, and a release"""
+    k = Kodi(PORT)
+    devices[:] = [dev('8')]
+    p = start()
+    becomes('idle', playing='idle')
+    conf = {'host': '127.0.0.1', 'port': PORT}
+    got = []  # when, the button, how long it was held (None: a single step)
+
+    def text(c, t, old=k.srv.on_text):
+        m = json.loads(t)
+        if m['method'] == 'Input.ButtonEvent':
+            got.append((time.time(), m['params']['button'], m['params'].get('holdtime')))
+            check_params.append(set(m['params']) <= {'button', 'keymap', 'holdtime'} and m['params']['keymap'] == 'R1')
+        old(c, t)
+    k.srv.on_text, check_params = text, []
+
+    def tell(action, command='DirectionDown', **more):
+        ids[0] += 1
+        p.send(command, action, id='s%d' % ids[0], device_id='8', config=conf, **more)
+
+    def hold(secs, beat=0.18, first=None, command='DirectionDown', release=True):
+        """Gives when it was let go"""
+        got.clear()
+        tell('press', command)
+        time.sleep(beat if first is None else first)
+        end = time.time() + secs
+        while time.time() < end:
+            tell('repeat', command)
+            time.sleep(beat)
+        if release:
+            tell('release', command)
+        t = time.time()
+        time.sleep(0.25)
+        return t
+
+    def quiet(name, t):
+        check(name + ': nothing after the release', not [x for x in got if x[0] > t + 0.06])
+
+    print('[*] a list')
+    tell('tap')
+    time.sleep(0.8)
+    check('a tap: one step', [x[1:] for x in got] == [('down', None)])
+    got.clear()
+    tell('press')
+    time.sleep(0.1)
+    tell('release')
+    time.sleep(0.8)
+    check('a short press: one step', [x[1:] for x in got] == [('down', None)])
+    for name, beat, first in (('the web app', 0.18, 0.18), ('an Elite', 0.3, 0.3), ('a Companion', 0.14, 0.35)):
+        t = hold(1.5, beat, first)
+        steps, held = [x for x in got if x[2] is None], [x for x in got if x[2] is not None]
+        gaps = [b[0] - a[0] for a, b in zip(held, held[1:])]
+        check('%s: one step, and then %d messages, %.0f ms apart' % (name, len(held), 1000 * sum(gaps) / max(1, len(gaps))),
+              len(steps) == 1 and got[0] == steps[0] and len(held) >= 22 and 0.045 <= sum(gaps) / len(gaps) <= 0.06)
+        check('each says how long it is down, %d to %d ms' % (held[0][2], held[-1][2]),
+              all(abs((x[0] - got[0][0]) * 1000 - x[2]) < 40 for x in held) and {x[1] for x in got} == {'down'})
+        check('it starts with the first word of a hold', abs(held[0][0] - got[0][0] - first) < 0.05)
+        quiet(name, t)
+    for c, b in (('DirectionUp', 'up'), ('DirectionLeft', 'left'), ('DirectionRight', 'right')):
+        hold(0.4, command=c)
+        check('%s scrolls too' % c, len(got) > 5 and {x[1] for x in got} == {b})
+    check('the same parameters as a press', all(check_params))
+
+    print('[*] what ends it')
+    t = hold(0.4, release=False)
+    time.sleep(0.8)
+    last = got[-1][0] - t + 0.18
+    check('a release that is lost: it ends by itself, %.2f s after the last word' % last, 0.45 < last < 0.65)
+    n = len(got)
+    tell('repeat')
+    time.sleep(0.2)
+    check('a word that comes late after all: it goes on', len(got) > n)
+    tell('release')
+    time.sleep(0.1)
+    n = len(got)
+    tell('repeat')
+    time.sleep(0.3)
+    check('one after the release does not', len(got) == n)
+    hold(0.3, release=False)
+    check('another key is done', key(p, 'Select').get('ok'))
+    n = len(got)
+    tell('repeat')
+    time.sleep(0.3)
+    check('and the arrow does not go on after it', len(got) == n and got[-1][1] == 'select')
+    got.clear()
+    tell('press')
+    time.sleep(0.1)
+    tell('repeat', ts=int(time.clock_gettime(time.CLOCK_MONOTONIC) * 1000) - 5000)
+    time.sleep(0.3)
+    check('a word that waited for long does not count', len(got) == 1)
+    tell('release')
+
+    print('[*] no more than Kodi takes')
+    k.slow = 0.2
+    t = hold(1.2)
+    time.sleep(1)  # what is in its queue comes too
+    check('a slow Kodi is asked one at a time: %d' % len(got), 4 <= len(got) <= 9)
+    check('at most one is on its way at the release', len([x for x in got if x[0] > t]) <= 1)
+    k.slow = 0
+    time.sleep(0.5)
+    k.deaf = True
+    hold(1)
+    check('one that does not answer gets the press only', len(got) == 1)
+    k.deaf = False
+    wait_for(lambda: state(playing='idle') and key(p, 'Info').get('ok'), 8)
+
+    print('[*] a film')
+    k.play('video', 'Film')
+    k.say('Player.OnPlay')
+    becomes('it plays', playing='playing')
+    t = hold(1.4, command='DirectionRight')
+    gaps = [b[0] - a[0] for a, b in zip(got[1:], got[2:])]
+    check('single steps, %.0f ms apart' % (1000 * sum(gaps) / max(1, len(gaps))), 7 <= len(got) <= 12 and not [x for x in got if x[2] is not None] and min(gaps) > 0.14)
+    quiet('a film', t)
+    k.end('video')
+    k.play('audio', 'Song')
+    k.changes('Player.OnStop', 'Player.OnPlay')
+    becomes('music', title='Song')
+    hold(0.5)
+    check('with music it scrolls', len([x for x in got if x[2]]) > 6)
+
+    k.end('audio')
+    k.say('Player.OnStop', {'end': False})
+    becomes('idle again', playing='idle')
+    tell('press')
+    time.sleep(0.1)
+    n = len(k.srv.conns)
+    for i in range(12):
+        tell('repeat')
+        time.sleep(0.1)
+        if i == 2:
+            k.srv.open_conns()[0].close()
+            time.sleep(0.05)
+            got.clear()
+    check('the connection breaks: a new one, and the hold does not go on there', len(k.srv.conns) > n and not got)
+    tell('release')
+
+    print('[*] the other keys')
+    for c in ('Select', 'Back', 'PlayPause', 'VolumeUp', 'Info'):
+        k.keys.clear()
+        hold(0.5, command=c)
+        check('%s: once' % c, len(k.keys) == 1)
+    tell('press')
+    time.sleep(0.05)
+    tell('repeat')
+    time.sleep(0.1)
+    k.say('System.OnRestart')
+    time.sleep(0.15)
+    got.clear()
+    tell('repeat')
+    time.sleep(0.4)
+    check('Kodi goes: nothing more is sent', not got)
+    p.stop()
+
+
 def send_raw(p, data):
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         s.sendto(json.dumps(data).encode(), p.sock)
@@ -1566,7 +1722,7 @@ def part_shutdown():
     check('stops when told, in the middle of a check', p.stop() in (0, -15) and sockets > 0)
 
 
-PARTS = {'state': part_state, 'keys': part_keys, 'config': part_config, 'races': part_races, 'leaving': part_leaving, 'sound': part_sound, 'saver': part_saver, 'joins': part_joins, 'loading': part_loading,
+PARTS = {'state': part_state, 'keys': part_keys, 'scroll': part_scroll, 'config': part_config, 'races': part_races, 'leaving': part_leaving, 'sound': part_sound, 'saver': part_saver, 'joins': part_joins, 'loading': part_loading,
          'outages': part_outages, 'retry': part_retry, 'shutdown': part_shutdown}
 PARTS[PART]()
 

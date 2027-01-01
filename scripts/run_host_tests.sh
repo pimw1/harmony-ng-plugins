@@ -258,6 +258,7 @@ if mine kodi:self-check; then
 fi
 PART=state build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=keys build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
+PART=scroll build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=sound build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=saver build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
 PART=joins build_tv kodi kodi.c test_fake_kodi.py "${KODI[@]}"
