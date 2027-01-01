@@ -10,7 +10,7 @@
       "platform": "v4-time64",
       "min_harmony_version": "4.0.1",
       "author": "Harmony-NG Community",
-      "description": "Test version. Kodi over the network, on any box: navigation, playback and volume keys, and what Kodi really does for the Hub: playing, paused or idle, volume, mute, title, artist, position, and off after a shutdown from Kodi.",
+      "description": "Test version. Kodi over the network: the keys, and live status for power, volume, mute, play status (playing, paused or idle), title, artist, album and position.",
       "homepage": "https://github.com/pimw1/harmony-ng-plugins/releases/tag/kodi-v0.1.5",
       "download_url": "https://github.com/pimw1/harmony-ng-plugins/releases/download/kodi-v0.1.5/kodi-plugin-v4-time64.tar.gz",
       "sha256": "3576dbe27a74fabf084482003c565cdafd5378a45082381165fba95c114c7451",
